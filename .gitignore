@@ -1,0 +1,48 @@
+# Operating System
+.DS_Store
+Thumbs.db
+
+# Environment & Secrets (NEVER commit real secrets)
+.env
+.env.local
+.env.*.local
+appsettings.Local.json
+**/appsettings.Production.json
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+coverage/
+*.trx
+publish/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+*.tsbuildinfo
+
+# Logs & Runtime Artifacts
+logs/
+*.log
+storage/
+tmp/
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# Local Learning Materials & Internal Docs
+learning.md
+Claim Bridge learning.md
+docs/

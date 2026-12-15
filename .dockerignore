@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+!.env.example
+!.env.production.example
+**/node_modules
+**/bin
+**/obj
+**/dist
+**/dist-ssr
+**/storage
+**/TestResults
+**/playwright-report
+**/test-results

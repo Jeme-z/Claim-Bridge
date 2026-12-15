@@ -1,0 +1,72 @@
+name: ClaimBridge Controlled Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release version tag (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish-and-migrate:
+    name: Publish Container Images & Migration Bundle
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Verify Full Build & Unit Tests
+        run: |
+          dotnet test backend/tests/ClaimBridge.UnitTests/ClaimBridge.UnitTests.csproj -c Release
+          cd frontend && npm ci && npm run typecheck && npm run build && npm test
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push Backend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/claimbridge-api:${{ github.ref_name }}
+
+      - name: Build & Push Frontend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/claimbridge-web:${{ github.ref_name }}
+
+      - name: Generate EF Core Migration Bundle
+        run: |
+          dotnet tool install --global dotnet-ef
+          dotnet ef migrations bundle --project backend/src/ClaimBridge.Infrastructure --startup-project backend/src/ClaimBridge.Api --output ./efbundle --self-contained
+
+      - name: Upload Migration Bundle Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: claimbridge-efbundle
+          path: ./efbundle

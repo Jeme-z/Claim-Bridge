@@ -1,0 +1,6 @@
+@ClaimBridge.Api_HostAddress = http://localhost:5203
+
+GET {{ClaimBridge.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

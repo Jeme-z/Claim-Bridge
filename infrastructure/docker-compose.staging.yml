@@ -1,0 +1,75 @@
+# Containerized staging/verification stack (use a managed container platform like
+# Azure Container Apps / AWS ECS Fargate + Managed SQL Server + S3 in cloud production).
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD required}"
+    volumes:
+      - claimbridge_stage_sql:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:?MINIO_ROOT_USER required}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD required}"
+    volumes:
+      - claimbridge_stage_minio:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=ClaimBridgeDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=False"
+      Jwt__Issuer: ClaimBridge.Api
+      Jwt__Audience: ClaimBridge.Client
+      Jwt__Secret: "${JWT_SECRET:?JWT_SECRET required}"
+      Storage__Provider: S3
+      Storage__ServiceUrl: http://minio:9000
+      Storage__AccessKey: "${MINIO_ROOT_USER}"
+      Storage__SecretKey: "${MINIO_ROOT_PASSWORD}"
+      Storage__BucketName: claimbridge-documents
+      Cors__AllowedOrigins__0: "${APP_ORIGIN:-http://localhost:8080}"
+      Deployment__UseHttpsRedirection: "false"
+      Deployment__ApplyMigrationsOnStartup: "true"
+      Seed__Enabled: "false"
+
+  web:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.staging-gateway.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  claimbridge_stage_sql:
+  claimbridge_stage_minio:
